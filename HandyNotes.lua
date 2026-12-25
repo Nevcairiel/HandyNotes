@@ -315,31 +315,41 @@ end
 
 HandyNotes.WorldMapDataProvider = CreateFromMixins(MapCanvasDataProviderMixin)
 
+local worldMapPluginsWithPins = {}
+
 function HandyNotes.WorldMapDataProvider:RemoveAllData()
+	wipe(worldMapPluginsWithPins)
 	if self:GetMap() then
 		self:GetMap():RemoveAllPinsByTemplate("HandyNotesWorldMapPinTemplate")
 	end
 end
 
 function HandyNotes.WorldMapDataProvider:RefreshAllData(fromOnShow)
-	if not self:GetMap() then return end
+	local map = self:GetMap()
+	if not map or not map:IsShown() then return end
 	self:RemoveAllData()
 
 	for pluginName in pairs(HandyNotes.plugins) do
-		safecall(self.RefreshPlugin, self, pluginName)
+		if db.enabledPlugins[pluginName] then
+			safecall(self.RefreshPlugin, self, pluginName)
+		end
 	end
 end
 
 function HandyNotes.WorldMapDataProvider:RefreshPlugin(pluginName)
-	if not self:GetMap() then return end
-	for pin in self:GetMap():EnumeratePinsByTemplate("HandyNotesWorldMapPinTemplate") do
-		if pin.pluginName == pluginName then
-			self:GetMap():RemovePin(pin)
+	local map = self:GetMap()
+	if not map or not map:IsShown() then return end
+	if worldMapPluginsWithPins[pluginName] then
+		worldMapPluginsWithPins[pluginName] = nil
+		for pin in map:EnumeratePinsByTemplate("HandyNotesWorldMapPinTemplate") do
+			if pin.pluginName == pluginName then
+				map:RemovePin(pin)
+			end
 		end
 	end
 
 	if not db.enabledPlugins[pluginName] then return end
-	local uiMapID = self:GetMap():GetMapID()
+	local uiMapID = map:GetMapID()
 	if not uiMapID then return end
 
 	for coord, uiMapID2, iconpath, scale, alpha in IterateNodes(pluginName, uiMapID, false) do
@@ -352,7 +362,8 @@ function HandyNotes.WorldMapDataProvider:RefreshPlugin(pluginName)
 			mapFile = select(3, HBDMigrate:GetLegacyMapInfo(uiMapID2 or uiMapID))
 		end
 		if x and y then
-			self:GetMap():AcquirePin("HandyNotesWorldMapPinTemplate", pluginName, x, y, iconpath, scale or 1.0, alpha or 1.0, coord, uiMapID2 or uiMapID, mapFile)
+			map:AcquirePin("HandyNotesWorldMapPinTemplate", pluginName, x, y, iconpath, scale or 1.0, alpha or 1.0, coord, uiMapID2 or uiMapID, mapFile)
+			worldMapPluginsWithPins[pluginName] = true
 		end
 	end
 end
